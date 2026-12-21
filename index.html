@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Чат">
+<meta name="theme-color" content="#1f3b57">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-2CV+eDgiOzsioShyvQy0quxRfEzVZ4b7gOVgeQqG+BQ=' 'sha256-sTl2D6vwOW77VO3Bi70hbzPtY3aixgmFnsjL0IS1nPY='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src https://cloud-api.yandex.net https://*.disk.yandex.net https://*.disk.yandex.ru https://*.yandex.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Чат</title>
+<style>
+:root { --bg:#f4f5f7; --panel:#fff; --text:#1b1f24; --muted:#6a737d; --line:#d9dde2; --me:#dcecff; --kl:#fff3e0; --dp:#e6f6ea; --warn:#fff1f0; --warnline:#e5484d; --accent:#1f6feb; }
+@media (prefers-color-scheme: dark) { :root { --bg:#111418; --panel:#1b1f24; --text:#e6e8eb; --muted:#9aa4ae; --line:#2d333b; --me:#1d3557; --kl:#3a2c16; --dp:#173323; --warn:#3b1618; --accent:#4c8dff; } }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:16px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { display:flex; flex-direction:column; height:100dvh; padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+header { display:flex; align-items:center; gap:8px; padding:8px 10px; background:var(--panel); border-bottom:1px solid var(--line); }
+header h1 { font-size:17px; margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#net { width:10px; height:10px; border-radius:50%; background:#999; flex:none; }
+#net.ok { background:#2da44e; } #net.err { background:var(--warnline); }
+button { font:inherit; border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:10px; padding:7px 11px; cursor:pointer; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+button.stop { color:#fff; background:#c62828; border-color:#c62828; }
+button:disabled { opacity:.45; cursor:default; }
+#status { font-size:13px; color:var(--muted); padding:4px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+#status:empty { display:none; }
+#feed { flex:1; overflow-y:auto; padding:10px; display:flex; flex-direction:column; gap:8px; -webkit-overflow-scrolling:touch; }
+.msg { max-width:min(88%, 680px); padding:8px 11px; border-radius:14px; background:var(--panel); border:1px solid var(--line); word-wrap:break-word; }
+.msg.me { align-self:flex-end; background:var(--me); }
+.msg.kl { align-self:flex-start; background:var(--kl); }
+.msg.dp { align-self:flex-start; background:var(--dp); }
+.msg.bad { border:2px solid var(--warnline); background:var(--warn); }
+.meta { font-size:12px; color:var(--muted); margin-bottom:3px; }
+.meta b { color:var(--text); }
+.text { white-space:pre-wrap; }
+.badge { font-size:12px; color:var(--warnline); font-weight:600; margin-top:4px; }
+.att { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.att img { max-width:160px; max-height:160px; border-radius:8px; cursor:zoom-in; background:var(--line); }
+.actions { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; align-items:center; }
+.hint { font-size:12px; color:var(--muted); }
+#more { align-self:center; font-size:13px; }
+footer { background:var(--panel); border-top:1px solid var(--line); padding:8px 8px calc(8px + env(safe-area-inset-bottom)); }
+#to { display:flex; gap:4px; margin-bottom:6px; }
+#to label { flex:1; text-align:center; font-size:14px; padding:5px 4px; border:1px solid var(--line); border-radius:9px; cursor:pointer; user-select:none; }
+#to input { display:none; }
+#to label:has(input:checked) { background:var(--accent); color:#fff; border-color:var(--accent); }
+.row { display:flex; gap:6px; align-items:flex-end; }
+textarea { flex:1; font:inherit; min-height:42px; max-height:160px; resize:none; padding:9px; border-radius:12px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
+#pending { display:flex; gap:6px; flex-wrap:wrap; }
+#pending span { font-size:12px; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:2px 6px; margin-bottom:6px; }
+#settings { position:fixed; inset:0; background:var(--bg); overflow:auto; padding:calc(14px + env(safe-area-inset-top)) 16px 40px; display:none; z-index:10; }
+#settings.open { display:block; }
+#settings h2 { margin:6px 0 12px; font-size:20px; }
+#settings section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+#settings h3 { margin:0 0 8px; font-size:16px; }
+#settings input[type=text], #settings input[type=password] { width:100%; font:inherit; padding:8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); margin:4px 0 8px; }
+.code { font:700 26px/1.2 ui-monospace, Consolas, monospace; letter-spacing:2px; }
+#viewer { position:fixed; inset:0; background:rgba(0,0,0,.92); display:none; align-items:center; justify-content:center; z-index:20; }
+#viewer.open { display:flex; }
+#viewer img { max-width:100%; max-height:100%; }
+</style>
+</head>
+<body>
+<header>
+  <span id="net" title="связь с Диском"></span>
+  <h1>Чат · <span id="who">…</span></h1>
+  <button id="btnStop" class="stop" title="Остановить Клоудбека и Диппи">⛔ СТОП</button>
+  <button id="btnSet" title="Настройки">⚙</button>
+</header>
+<div id="status"></div>
+<div id="feed"><button id="more" hidden>Показать раньше</button></div>
+<footer>
+  <div id="to">
+    <label><input type="radio" name="to" value="Клоудбек" checked>Клоудбеку</label>
+    <label><input type="radio" name="to" value="Диппи">Диппи</label>
+    <label><input type="radio" name="to" value="оба">Обоим</label>
+  </div>
+  <div id="pending"></div>
+  <div class="row">
+    <button id="btnClip" title="Картинка">📎</button>
+    <input id="file" type="file" accept="image/*" multiple hidden>
+    <textarea id="text" rows="1" placeholder="Сообщение…"></textarea>
+    <button id="btnSend" class="primary">➤</button>
+  </div>
+</footer>
+
+<div id="settings">
+  <h2>Настройки <button id="btnClose" style="float:right">Готово</button></h2>
+  <section>
+    <h3>Это устройство</h3>
+    <div class="code" id="myCode">—</div>
+    <div id="myState" class="hint"></div>
+    <label>Название устройства (для регистрации)</label>
+    <input type="text" id="devName" placeholder="Например: iPhone">
+    <button id="btnReg">Запросить регистрацию</button>
+    <div class="hint">Запрос ляжет в папку «регистрация» на Диске. Добавить устройство можно только на ПК Клоудбека — сверьте там этот код.</div>
+  </section>
+  <section>
+    <h3>Ключ Яндекс Диска</h3>
+    <input type="password" id="token" placeholder="OAuth-ключ (вставьте сюда)" autocomplete="off">
+    <div class="hint">Ключ хранится только в этом браузере. Никому его не отправляйте, в чат не пишите.</div>
+    <label>Папка чата на Диске</label>
+    <input type="text" id="chatPath" placeholder="папка/на/Диске">
+    <button id="btnSave" class="primary">Сохранить</button>
+    <button id="btnForget">Забыть ключ</button>
+  </section>
+  <section>
+    <h3>Уведомления</h3>
+    <button id="btnNotif">Включить уведомления и звук</button>
+    <div id="notifState" class="hint"></div>
+  </section>
+  <section>
+    <h3>Снять СТОП</h3>
+    <button id="btnStart">▶ СТАРТ</button>
+    <div class="hint">Принимается только с iPhone или планшета.</div>
+  </section>
+  <section class="hint" id="about"></section>
+</div>
+<div id="viewer"><img alt=""></div>
+
+<script>
+// msgcore.js — ядро подписи для страницы чата (встраивается в index.html при сборке)
+// и для проверок в Node 22. Тот же канонический вид, что в msgcore.ps1.
+const MsgCore = (() => {
+  const subtle = (globalThis.crypto && globalThis.crypto.subtle);
+  const enc = new TextEncoder();
+  const FIELDS = ['id','время','автор','устройство','адресат','текст','ответ_на','подтверждает','нужно_подтверждение'];
+  const AUTHOR_LAT = { 'хозяин': 'host', 'Клоудбек': 'kloud', 'Диппи': 'dippi' };
+
+  const b64u = (buf) => {
+    const b = new Uint8Array(buf); let s = '';
+    for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  const unb64u = (s) => {
+    let t = s.replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) t += '=';
+    const bin = atob(t); const b = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+    return b;
+  };
+  const hex = (buf) => Array.from(new Uint8Array(buf), x => x.toString(16).padStart(2, '0')).join('');
+  const sha256hex = async (data) => hex(await subtle.digest('SHA-256', data));
+  const lp = (v) => enc.encode(v).length + ':' + v;
+  const field = (o, k) => (o && o[k] != null) ? String(o[k]) : '';
+
+  function canonString(m) {
+    let s = 'MSG1\n';
+    for (const f of FIELDS) s += f + ':' + lp(field(m, f)) + '\n';
+    let att = '';
+    for (const a of (Array.isArray(m['вложения']) ? m['вложения'] : [])) att += lp(field(a, 'путь')) + lp(field(a, 'sha256'));
+    s += 'вложения:' + lp(att) + '\n';
+    let fl = '';
+    for (const f of (Array.isArray(m['файлы']) ? m['файлы'] : [])) fl += lp(String(f));
+    s += 'файлы:' + lp(fl) + '\n';
+    return s;
+  }
+  const canonBytes = (m) => enc.encode(canonString(m));
+
+  async function deviceCode(pubB64u) {
+    const h = await sha256hex(unb64u(pubB64u));
+    return (h.slice(0, 4) + '-' + h.slice(4, 8)).toUpperCase();
+  }
+  async function importPub(pubB64u) {
+    return subtle.importKey('raw', unb64u(pubB64u), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  }
+  async function verify(pubB64u, bytes, sigB64u) {
+    try {
+      const sig = unb64u(sigB64u); if (sig.length !== 64) return false;
+      return await subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await importPub(pubB64u), sig, bytes);
+    } catch (e) { return false; }
+  }
+  async function sign(privKey, bytes) {
+    return b64u(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privKey, bytes));
+  }
+  async function newKeyPair() {   // закрытый ключ неизвлекаемый
+    return subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+  }
+  async function exportPub(pubKey) { return b64u(await subtle.exportKey('raw', pubKey)); }
+
+  function newId(author) {
+    const d = new Date(); const p = (n, w = 2) => String(n).padStart(w, '0');
+    const r = new Uint8Array(3); crypto.getRandomValues(r);
+    return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}-${p(d.getUTCMilliseconds(), 3)}-${AUTHOR_LAT[author]}-${hex(r)}`;
+  }
+  function recipients(adresat) {
+    return ({ 'оба': ['Клоудбек', 'Диппи'], 'Клоудбек': ['Клоудбек'], 'Диппи': ['Диппи'], 'хозяин': ['хозяин'] })[adresat] || [];
+  }
+  const INBOX = { 'Клоудбек': 'для_Клоудбека', 'Диппи': 'для_Диппи', 'хозяин': 'для_хозяина' };
+
+  function diskRelOk(rel) {
+    if (!rel || rel.length > 400 || /^[\\/]/.test(rel) || /^[A-Za-z]:/.test(rel) || /[\\<>:"|?*\x00-\x1f]/.test(rel)) return false;
+    return rel.split('/').every(seg => seg !== '' && seg !== '.' && seg !== '..' && seg.trim() === seg);
+  }
+  // проверка сообщения по альбому: {ok, why, dev}
+  async function checkMessage(m, album, fileName) {
+    const id = field(m, 'id');
+    if (!/^[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-z]+-[0-9a-f]{4,8}$/.test(id)) return { ok: false, why: 'неверный id' };
+    if (fileName && fileName !== id + '.json') return { ok: false, why: 'имя файла не совпадает с id' };
+    const sig = field(m, 'подпись'); if (!sig) return { ok: false, why: 'нет подписи' };
+    if (!album) return { ok: false, why: 'альбом не загружен' };
+    const dev = (album['устройства'] || []).find(d => d['код'] === field(m, 'устройство'));
+    if (!dev) return { ok: false, why: 'чужое устройство ' + field(m, 'устройство') };
+    if (!await verify(dev['ключ'], canonBytes(m), sig)) return { ok: false, why: 'подпись не сходится' };
+    const a = field(m, 'автор');
+    const roleOk = (dev['роль'] === 'хозяин' && a === 'хозяин') || (dev['роль'] === 'помощник' && a === 'Диппи') || (dev['роль'] === 'клоудбек' && a === 'Клоудбек');
+    if (!roleOk) return { ok: false, why: 'автор не совпадает с ролью устройства' };
+    if (!id.includes('-' + AUTHOR_LAT[a] + '-')) return { ok: false, why: 'id не соответствует автору' };
+    for (const f of (Array.isArray(m['файлы']) ? m['файлы'] : [])) if (!diskRelOk(String(f))) return { ok: false, why: 'недопустимый путь в поле «файлы»' };
+    return { ok: true, why: '', dev };
+  }
+
+  // запрос на регистрацию устройства (подписан своим же ключом)
+  function regCanonBytes(r) {
+    let s = 'REG1\n';
+    for (const f of ['код','имя','роль_просит','ключ','время']) s += f + ':' + lp(field(r, f)) + '\n';
+    return enc.encode(s);
+  }
+
+  return { diskRelOk, regCanonBytes, FIELDS, INBOX, b64u, unb64u, hex, sha256hex, canonString, canonBytes, deviceCode, verify, sign,
+           newKeyPair, exportPub, newId, recipients, checkMessage, field };
+})();
+if (typeof module !== 'undefined') module.exports = MsgCore;
+
+</script>
+<script>
+'use strict';
+// ===== настройки сборки =====
+const PINNED_KLOUD = 'BB81K6M_WvLLtfYt06esvONH4Xs_cUFcXChlzc77sx4doMdkr8aR913LQ60sIzCJU5eCRqLQqliRT_8QhXZOGpw';         // открытый ключ Клоудбека: им подписан альбом устройств
+// адрес папки чата в коде не хранится: его вписывают в Настройках (или открывают ссылку …#папка=…)
+const API = 'https://cloud-api.yandex.net/v1/disk/';
+const POLL_MS = 4000, POLL_HIDDEN_MS = 10000, PAGE = 40;
+const VERSION = '2026-12-21 20:49';
+
+const $ = (id) => document.getElementById(id);
+const S = {
+  get token() { return localStorage.getItem('msg.token') || ''; },
+  set token(v) { v ? localStorage.setItem('msg.token', v) : localStorage.removeItem('msg.token'); },
+  get chat() { return localStorage.getItem('msg.chat') || ''; },
+  set chat(v) { v = (v || '').trim().replace(/\\/g, '/'); if (v && !/^disk:\//.test(v)) v = 'disk:/' + v.replace(/^\/+/, ''); v ? localStorage.setItem('msg.chat', v) : localStorage.removeItem('msg.chat'); },
+};
+const state = { keys: null, pub: '', code: '', album: null, albumOk: false, me: null, msgs: new Map(), offset: 0, total: 0,
+                seen: new Set(JSON.parse(localStorage.getItem('msg.seen') || '[]')), firstLoad: true, unread: 0, audio: null };
+
+// ===== ключ устройства (неизвлекаемый, в IndexedDB) =====
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('messenger', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('keys');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbGet(k) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('keys').objectStore('keys').get(k); t.onsuccess = () => res(t.result); t.onerror = () => rej(t.error); }); }
+async function idbPut(k, v) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('keys', 'readwrite').objectStore('keys').put(v, k); t.onsuccess = () => res(); t.onerror = () => rej(t.error); }); }
+async function loadKeys() {
+  let kp = await idbGet('device');
+  if (!kp) { kp = await MsgCore.newKeyPair(); await idbPut('device', kp); }
+  state.keys = kp;
+  state.pub = await MsgCore.exportPub(kp.publicKey);
+  state.code = await MsgCore.deviceCode(state.pub);
+}
+
+// ===== Яндекс Диск =====
+function dpath(rel) { return S.chat.replace(/\/+$/, '') + (rel ? '/' + rel : ''); }
+async function api(method, op, params) {
+  const qs = new URLSearchParams(params).toString();
+  const r = await fetch(API + op + (qs ? '?' + qs : ''), { method, headers: { Authorization: 'OAuth ' + S.token, Accept: 'application/json' } });
+  if (!r.ok) { const e = new Error(`Диск ${r.status}`); e.status = r.status; try { e.body = await r.json(); } catch (_) {} throw e; }
+  return r.status === 204 ? null : r.json();
+}
+async function diskList(rel, limit, offset) {
+  const j = await api('GET', 'resources', { path: dpath(rel), limit, offset, sort: '-name', fields: '_embedded.items.name,_embedded.items.type,_embedded.total' });
+  return j._embedded;
+}
+async function diskGet(rel) {
+  const j = await api('GET', 'resources/download', { path: dpath(rel) });
+  const r = await fetch(j.href);
+  if (!r.ok) throw new Error('скачивание ' + r.status);
+  return r.arrayBuffer();
+}
+async function diskPut(rel, data, type) {
+  let j;
+  try { j = await api('GET', 'resources/upload', { path: dpath(rel), overwrite: 'false' }); }
+  catch (e) {   // нет папки — создать и повторить
+    if (e.status !== 409 || !rel.includes('/') || (e.body && e.body.error === 'DiskResourceAlreadyExistsError')) throw e;
+    await diskMkdir(rel.slice(0, rel.lastIndexOf('/')));
+    j = await api('GET', 'resources/upload', { path: dpath(rel), overwrite: 'false' });
+  }
+  const r = await fetch(j.href, { method: 'PUT', body: new Blob([data], { type: type || 'application/octet-stream' }) });
+  if (!r.ok && r.status !== 201 && r.status !== 202) throw new Error('загрузка ' + r.status);
+}
+async function diskMkdir(rel) { try { await api('PUT', 'resources', { path: dpath(rel) }); } catch (e) { if (e.status !== 409) throw e; } }
+
+// ===== альбом =====
+async function loadAlbum() {
+  try {
+    const [a, s] = await Promise.all([diskGet('альбом.json'), diskGet('альбом.подпись')]);
+    const sig = new TextDecoder().decode(s).trim();
+    if (!await MsgCore.verify(PINNED_KLOUD, new Uint8Array(a), sig)) throw new Error('подпись альбома не сходится — альбом подменён!');
+    let t = new TextDecoder().decode(a); if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+    state.album = JSON.parse(t); state.albumOk = true;
+  } catch (e) { state.album = null; state.albumOk = false; setStatus('⚠ Альбом устройств: ' + e.message); }
+  state.me = state.album ? (state.album['устройства'] || []).find(d => d['код'] === state.code) || null : null;
+  renderMe();
+}
+function devName(code) { const d = state.album && (state.album['устройства'] || []).find(x => x['код'] === code); return d ? d['имя'] : null; }
+const canConfirm = () => !!(state.me && state.me['роль'] === 'хозяин' && state.me['подтверждает'] === 'да');
+
+// ===== лента =====
+async function poll() {
+  if (!S.token || !S.chat) { setNet('err'); setStatus(!S.token ? 'Нет ключа Яндекс Диска — откройте ⚙ Настройки.' : 'Не указана папка чата — откройте ⚙ Настройки.'); return; }
+  try {
+    const e = await diskList('лента', PAGE, 0);
+    state.total = e.total;
+    await fetchMany(e.items.map(i => i.name).filter(n => n.endsWith('.json')));
+    setNet('ok'); if ($('status').dataset.kind === 'net') setStatus('');
+    $('more').hidden = state.msgs.size >= state.total;
+  } catch (err) {
+    setNet('err');
+    setStatus(err.status === 401 ? 'Ключ Диска не подходит или истёк (401) — вставьте новый в ⚙ Настройках.' :
+              err.status === 404 ? 'На Диске нет папки чата: ' + S.chat : 'Нет связи с Диском: ' + err.message, 'net');
+  }
+}
+async function fetchMany(names) {
+  const todo = names.filter(n => !state.msgs.has(n.slice(0, -5)));
+  for (let i = 0; i < todo.length; i += 4) {
+    await Promise.all(todo.slice(i, i + 4).map(async (n) => {
+      try {
+        const buf = await diskGet('лента/' + n);
+        let t = new TextDecoder().decode(buf); if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+        const m = JSON.parse(t);
+        const chk = await MsgCore.checkMessage(m, state.album, n);
+        addMsg(n.slice(0, -5), m, chk);
+      } catch (e) { addMsg(n.slice(0, -5), { id: n.slice(0, -5), 'текст': '(не читается: ' + e.message + ')' }, { ok: false, why: 'файл повреждён' }); }
+    }));
+  }
+  if (todo.length) afterNew();
+}
+async function loadOlder() {
+  const off = state.msgs.size;
+  const e = await diskList('лента', PAGE, off);
+  const keep = $('feed').scrollHeight - $('feed').scrollTop;
+  await fetchMany(e.items.map(i => i.name).filter(n => n.endsWith('.json')));
+  $('feed').scrollTop = $('feed').scrollHeight - keep;
+  $('more').hidden = state.msgs.size >= state.total;
+}
+function addMsg(key, m, chk) {
+  const fresh = !state.seen.has(key);
+  state.msgs.set(key, { m, chk, el: null, fresh });
+  if (fresh) {
+    state.seen.add(key);
+    if (!state.firstLoad && !(m['автор'] === 'хозяин' && m['устройство'] === state.code)) notify(m, chk);
+  }
+}
+function afterNew() {
+  const feed = $('feed'); const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
+  const keys = [...state.msgs.keys()].sort();
+  for (const k of keys) {
+    const x = state.msgs.get(k); if (!x.el) x.el = renderMsg(x.m, x.chk);
+  }
+  // переставить по порядку
+  let prev = $('more');
+  for (const k of keys) { const el = state.msgs.get(k).el; if (prev.nextSibling !== el) prev.after(el); prev = el; }
+  refreshConfirmStates();
+  if (atBottom || state.firstLoad) feed.scrollTop = feed.scrollHeight;
+  state.firstLoad = false;
+  localStorage.setItem('msg.seen', JSON.stringify([...state.seen].slice(-800)));
+}
+function fmtTime(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const now = new Date(); const sameDay = d.toDateString() === now.toDateString();
+  return (sameDay ? '' : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) + ' ') + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function renderMsg(m, chk) {
+  const a = m['автор'];
+  const box = el('div', 'msg ' + (a === 'хозяин' ? 'me' : a === 'Клоудбек' ? 'kl' : a === 'Диппи' ? 'dp' : '') + (chk.ok ? '' : ' bad'));
+  box.dataset.id = m.id || '';
+  const meta = el('div', 'meta');
+  meta.append(el('b', null, a || '?'));
+  const dn = chk.ok ? chk.dev['имя'] : null;
+  meta.append(document.createTextNode((dn ? ' · ' + dn : '') + ' → ' + ({ 'Клоудбек': 'Клоудбеку', 'Диппи': 'Диппи', 'оба': 'обоим', 'хозяин': 'хозяину' }[m['адресат']] || m['адресат'] || '?') + ' · ' + fmtTime(m['время'])));
+  box.append(meta);
+  box.append(el('div', 'text', m['текст'] || ''));
+  if (!chk.ok) box.append(el('div', 'badge', '⚠ НЕ ПРОВЕРЕНО: ' + chk.why + '. Не доверяйте этому сообщению.'));
+  const att = Array.isArray(m['вложения']) ? m['вложения'] : [];
+  if (att.length) {
+    const wrap = el('div', 'att'); box.append(wrap);
+    for (const x of att) {
+      const img = el('img'); img.alt = 'картинка'; wrap.append(img);
+      loadAttachment(x, img, box);
+    }
+  }
+  const files = Array.isArray(m['файлы']) ? m['файлы'] : [];
+  if (files.length) {
+    const fl = el('div', 'hint'); fl.append(el('div', null, '📄 Файлы на Диске:'));
+    for (const f of files) fl.append(el('div', null, '• ' + String(f)));
+    box.append(fl);
+  }
+  if (chk.ok && m['нужно_подтверждение'] === 'да' && a !== 'хозяин') {
+    const act = el('div', 'actions');
+    const yes = el('button', 'primary', '✅ Подтвердить'), no = el('button', null, '❌ Отклонить');
+    const target = m['ответ_на'] || m.id;
+    yes.dataset.target = target;
+    if (!canConfirm()) { yes.disabled = true; act.append(yes, no, el('span', 'hint', 'Подтверждать можно только с iPhone или планшета')); }
+    else act.append(yes, no);
+    yes.onclick = () => send({ to: a, text: '✅ Подтверждаю', confirms: target, replyTo: m.id }).catch(e => alert('Не отправлено: ' + e.message));
+    no.onclick = () => send({ to: a, text: '❌ Отклоняю', replyTo: m.id }).catch(e => alert('Не отправлено: ' + e.message));
+    box.append(act);
+  }
+  return box;
+}
+function refreshConfirmStates() {
+  const done = new Set();
+  for (const { m, chk } of state.msgs.values()) if (chk.ok && m['подтверждает']) done.add(m['подтверждает']);
+  document.querySelectorAll('button[data-target]').forEach(b => {
+    if (done.has(b.dataset.target)) { const p = b.parentElement; p.textContent = ''; p.append(el('span', 'hint', '✅ подтверждено')); }
+  });
+}
+const attCache = new Map();
+async function loadAttachment(x, img, box) {
+  try {
+    if (!/^вложения\/[A-Za-z0-9._-]+$/.test(x['путь'] || '')) throw new Error('недопустимый путь');
+    let url = attCache.get(x['путь']);
+    if (!url) {
+      const buf = await diskGet(x['путь']);
+      if (await MsgCore.sha256hex(buf) !== x['sha256']) { box.append(el('div', 'badge', '⚠ картинка изменена после отправки')); return; }
+      url = URL.createObjectURL(new Blob([buf], { type: /\.png$/i.test(x['путь']) ? 'image/png' : 'image/jpeg' }));
+      attCache.set(x['путь'], url);
+    }
+    img.src = url; img.onclick = () => { $('viewer').querySelector('img').src = url; $('viewer').classList.add('open'); };
+  } catch (e) {
+    if (e.message === 'недопустимый путь') { img.alt = 'недопустимый путь вложения'; return; }
+    img.alt = 'картинка ещё не загрузилась'; setTimeout(() => loadAttachment(x, img, box), 8000);
+  }
+}
+
+// ===== отправка =====
+let pendingFiles = [];
+async function prepareImage(file) {
+  // сжать большие фото: длинная сторона до 2560 px, JPEG 0.85; PNG-скриншоты до 3 МБ оставляем как есть
+  if (file.type === 'image/png' && file.size < 3e6) return { data: await file.arrayBuffer(), ext: 'png', type: 'image/png' };
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+  return { data: await blob.arrayBuffer(), ext: 'jpg', type: 'image/jpeg' };
+}
+async function send({ to, text, confirms = '', replyTo = '', files = [] }) {
+  if (!S.token) throw new Error('нет ключа Диска');
+  const id = MsgCore.newId('хозяин');
+  const att = [];
+  for (let i = 0; i < files.length; i++) {
+    const f = await prepareImage(files[i]);
+    const p = `вложения/${id}_${i + 1}.${f.ext}`;
+    await diskPut(p, f.data, f.type);
+    att.push({ 'путь': p, 'sha256': await MsgCore.sha256hex(f.data) });
+  }
+  const m = { v: '1', id, 'время': new Date().toISOString(), 'автор': 'хозяин', 'устройство': state.code, 'адресат': to, 'текст': text,
+              'ответ_на': replyTo, 'подтверждает': confirms, 'нужно_подтверждение': '', 'вложения': att, 'файлы': [], 'подпись': '' };
+  m['подпись'] = await MsgCore.sign(state.keys.privateKey, MsgCore.canonBytes(m));
+  const body = JSON.stringify(m, null, 1);
+  await diskPut('лента/' + id + '.json', body, 'application/json');
+  for (const r of MsgCore.recipients(to)) await diskPut(MsgCore.INBOX[r] + '/' + id + '.json', body, 'application/json');
+  addMsg(id, m, await MsgCore.checkMessage(m, state.album, id + '.json'));
+  afterNew(); $('feed').scrollTop = $('feed').scrollHeight;
+  return m;
+}
+async function onSend() {
+  const text = $('text').value.trim();
+  if (!text && !pendingFiles.length) return;
+  if (/(парол|password|токен|token|oauth|api.?key|ключ доступа)/i.test(text) && !confirm('Похоже, в сообщении пароль или ключ. Пароли и ключи в чат не пишем. Всё равно отправить?')) return;
+  const to = document.querySelector('input[name=to]:checked').value;
+  $('btnSend').disabled = true;
+  try {
+    await send({ to, text, files: pendingFiles });
+    $('text').value = ''; pendingFiles = []; renderPending(); autoGrow();
+  } catch (e) { alert('Не отправлено: ' + e.message); }
+  finally { $('btnSend').disabled = false; }
+}
+function renderPending() { const p = $('pending'); p.textContent = ''; pendingFiles.forEach(f => p.append(el('span', null, '🖼 ' + f.name))); }
+function autoGrow() { const t = $('text'); t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; }
+
+// ===== регистрация =====
+async function requestRegistration() {
+  const name = $('devName').value.trim();
+  if (!name) { alert('Впишите название устройства'); return; }
+  const r = { 'вид': 'регистрация', 'код': state.code, 'имя': name, 'роль_просит': 'хозяин', 'ключ': state.pub, 'время': new Date().toISOString(), 'подпись': '' };
+  r['подпись'] = await MsgCore.sign(state.keys.privateKey, MsgCore.regCanonBytes(r));
+  await diskMkdir('регистрация');
+  try { await api('DELETE', 'resources', { path: dpath('регистрация/' + state.code + '.json'), permanently: 'true' }); } catch (_) {}
+  await diskPut('регистрация/' + state.code + '.json', JSON.stringify(r, null, 1), 'application/json');
+  alert('Запрос положен. На ПК Клоудбека сверьте код ' + state.code + ' и добавьте устройство.');
+}
+
+// ===== уведомления и звук =====
+function beep() {
+  try {
+    const ctx = state.audio || (state.audio = new (window.AudioContext || window.webkitAudioContext)());
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; g.gain.setValueAtTime(0.0001, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+    o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.4);
+  } catch (_) {}
+}
+async function notify(m, chk) {
+  beep();
+  if (document.hidden) { state.unread++; if (navigator.setAppBadge) navigator.setAppBadge(state.unread).catch(() => {}); }
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const title = (chk.ok ? '' : '⚠ ') + (m['автор'] || 'Чат');
+  const body = (m['текст'] || '').slice(0, 180);
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) await reg.showNotification(title, { body, tag: m.id, icon: 'icon-192.png' });
+    else new Notification(title, { body, tag: m.id });
+  } catch (_) {}
+}
+async function enableNotif() {
+  beep();   // разблокировать звук жестом пользователя
+  if (!('Notification' in window)) { $('notifState').textContent = 'Этот браузер не умеет уведомления. На iPhone: сначала «На экран Домой», потом открыть чат оттуда.'; return; }
+  const p = await Notification.requestPermission();
+  $('notifState').textContent = p === 'granted' ? 'Уведомления включены.' : 'Уведомления не разрешены (' + p + ').';
+}
+
+// ===== интерфейс =====
+function setNet(c) { $('net').className = c; }
+function setStatus(t, kind) { $('status').textContent = t; $('status').dataset.kind = kind || ''; }
+function renderMe() {
+  $('myCode').textContent = state.code;
+  const me = state.me;
+  $('who').textContent = me ? me['имя'] : 'не зарегистрировано';
+  $('myState').textContent = !state.albumOk ? 'Альбом устройств не загружен — подписи не проверяются.' :
+    me ? `В альбоме: «${me['имя']}», роль ${me['роль']}, ${me['подтверждает'] === 'да' ? 'может подтверждать опасные действия' : 'опасные действия отсюда подтверждать нельзя'}.` :
+    'Устройство не зарегистрировано: Клоудбек и Диппи не будут выполнять отсюда ничего. Нажмите «Запросить регистрацию».';
+}
+function openSettings(open) { $('settings').classList.toggle('open', open); if (open) { $('token').value = S.token; $('chatPath').value = S.chat; } }
+
+async function main() {
+  $('about').textContent = 'Версия ' + VERSION + '. Ключ подписи этого устройства создан в браузере и не извлекается. Ключ Диска хранится только здесь.';
+  if (!window.isSecureContext || !crypto.subtle) { setStatus('Страница открыта не по https — подписи недоступны.'); return; }
+  await loadKeys();
+  renderMe();
+  $('btnSet').onclick = () => openSettings(true);
+  $('btnClose').onclick = () => openSettings(false);
+  $('btnSave').onclick = async () => { S.token = $('token').value.trim(); S.chat = $('chatPath').value; openSettings(false); await loadAlbum(); poll(); };
+  $('btnForget').onclick = () => { if (confirm('Удалить ключ Диска из этого браузера?')) { S.token = ''; $('token').value = ''; } };
+  $('btnReg').onclick = () => requestRegistration().catch(e => alert('Не получилось: ' + e.message));
+  $('btnNotif').onclick = enableNotif;
+  $('btnStart').onclick = () => { if (confirm('Отправить СТАРТ Клоудбеку и Диппи?')) send({ to: 'оба', text: 'СТАРТ' }).catch(e => alert(e.message)); };
+  $('btnStop').onclick = () => { if (confirm('Отправить СТОП Клоудбеку и Диппи?')) send({ to: 'оба', text: 'СТОП' }).catch(e => alert(e.message)); };
+  $('btnSend').onclick = onSend;
+  $('text').addEventListener('input', autoGrow);
+  $('text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onSend(); } });
+  $('btnClip').onclick = () => $('file').click();
+  $('file').onchange = () => { pendingFiles = pendingFiles.concat([...$('file').files]).slice(0, 6); $('file').value = ''; renderPending(); };
+  $('more').onclick = () => loadOlder().catch(e => setStatus(e.message));
+  $('viewer').onclick = () => $('viewer').classList.remove('open');
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { state.unread = 0; if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); poll(); } });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  const hm = location.hash.match(/^#папка=(.+)$/) || location.hash.match(/^#%D0%BF%D0%B0%D0%BF%D0%BA%D0%B0=(.+)$/i);
+  if (hm) { try { S.chat = decodeURIComponent(hm[1]); } catch (_) {} history.replaceState(null, '', location.pathname); }
+  if (!S.token || !S.chat) { openSettings(true); setStatus('Вставьте ключ Яндекс Диска и папку чата в Настройках.'); return loop(); }
+  await loadAlbum();
+  loop();
+}
+let lastAlbum = Date.now();
+async function loop() {
+  await poll();
+  if (Date.now() - lastAlbum > 120000 && S.token) { lastAlbum = Date.now(); await loadAlbum(); }
+  setTimeout(loop, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
+}
+main().catch(e => setStatus('Ошибка запуска: ' + e.message));
+</script>
+</body>
+</html>
