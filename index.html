@@ -9,7 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Чат">
 <meta name="theme-color" content="#1f3b57">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-2CV+eDgiOzsioShyvQy0quxRfEzVZ4b7gOVgeQqG+BQ=' 'sha256-sTl2D6vwOW77VO3Bi70hbzPtY3aixgmFnsjL0IS1nPY='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src https://cloud-api.yandex.net https://*.disk.yandex.net https://*.disk.yandex.ru https://*.yandex.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-2CV+eDgiOzsioShyvQy0quxRfEzVZ4b7gOVgeQqG+BQ=' 'sha256-g1hwHS8CyiL8c9HVBAY/Cb00hi6bN/jh400mx7SmKqw='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src https://cloud-api.yandex.net https://*.disk.yandex.net https://*.disk.yandex.ru https://*.yandex.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -235,7 +236,7 @@ const PINNED_KLOUD = 'BB81K6M_WvLLtfYt06esvONH4Xs_cUFcXChlzc77sx4doMdkr8aR913LQ6
 // адрес папки чата в коде не хранится: его вписывают в Настройках (или открывают ссылку …#папка=…)
 const API = 'https://cloud-api.yandex.net/v1/disk/';
 const POLL_MS = 4000, POLL_HIDDEN_MS = 10000, PAGE = 40;
-const VERSION = '2026-12-21 20:49';
+const VERSION = '2026-12-21 21:16';
 
 const $ = (id) => document.getElementById(id);
 const S = {
