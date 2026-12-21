@@ -1,3 +1,4 @@
+// версия 2 (2026-12-21): новая страница — дубль сообщений, имя «Каландар»
 // sw.js — нужен для уведомлений (Android Chrome и iPhone «на экране Домой»). Ничего не кэширует.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

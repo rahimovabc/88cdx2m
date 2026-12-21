@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#1f3b57">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow, noarchive">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-2CV+eDgiOzsioShyvQy0quxRfEzVZ4b7gOVgeQqG+BQ=' 'sha256-g1hwHS8CyiL8c9HVBAY/Cb00hi6bN/jh400mx7SmKqw='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src https://cloud-api.yandex.net https://*.disk.yandex.net https://*.disk.yandex.ru https://*.yandex.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-2CV+eDgiOzsioShyvQy0quxRfEzVZ4b7gOVgeQqG+BQ=' 'sha256-kg0btVCr244jvnfJlQe14Ch4gqqkzhICVvAIofMxdFg='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src https://cloud-api.yandex.net https://*.disk.yandex.net https://*.disk.yandex.ru https://*.yandex.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -236,7 +236,7 @@ const PINNED_KLOUD = 'BB81K6M_WvLLtfYt06esvONH4Xs_cUFcXChlzc77sx4doMdkr8aR913LQ6
 // адрес папки чата в коде не хранится: его вписывают в Настройках (или открывают ссылку …#папка=…)
 const API = 'https://cloud-api.yandex.net/v1/disk/';
 const POLL_MS = 4000, POLL_HIDDEN_MS = 10000, PAGE = 40;
-const VERSION = '2026-12-21 21:16';
+const VERSION = '2026-12-21 22:13';
 
 const $ = (id) => document.getElementById(id);
 const S = {
@@ -351,6 +351,8 @@ async function loadOlder() {
   $('more').hidden = state.msgs.size >= state.total;
 }
 function addMsg(key, m, chk) {
+  // одно сообщение — один блок: если id уже показан (опрос ленты успел раньше, чем закончилась отправка), второй раз не добавляем
+  if (state.msgs.has(key)) return;
   const fresh = !state.seen.has(key);
   state.msgs.set(key, { m, chk, el: null, fresh });
   if (fresh) {
@@ -377,15 +379,18 @@ function fmtTime(iso) {
   const now = new Date(); const sameDay = d.toDateString() === now.toDateString();
   return (sameDay ? '' : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) + ' ') + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
+// в интерфейсе хозяин показывается по имени; внутренняя роль «хозяин» в файлах, подписях и альбоме не меняется
+const OWNER_NAME = 'Каландар';
+const showName = (a) => a === 'хозяин' ? OWNER_NAME : a;
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function renderMsg(m, chk) {
   const a = m['автор'];
   const box = el('div', 'msg ' + (a === 'хозяин' ? 'me' : a === 'Клоудбек' ? 'kl' : a === 'Диппи' ? 'dp' : '') + (chk.ok ? '' : ' bad'));
   box.dataset.id = m.id || '';
   const meta = el('div', 'meta');
-  meta.append(el('b', null, a || '?'));
+  meta.append(el('b', null, showName(a) || '?'));
   const dn = chk.ok ? chk.dev['имя'] : null;
-  meta.append(document.createTextNode((dn ? ' · ' + dn : '') + ' → ' + ({ 'Клоудбек': 'Клоудбеку', 'Диппи': 'Диппи', 'оба': 'обоим', 'хозяин': 'хозяину' }[m['адресат']] || m['адресат'] || '?') + ' · ' + fmtTime(m['время'])));
+  meta.append(document.createTextNode((dn ? ' · ' + dn : '') + ' → ' + ({ 'Клоудбек': 'Клоудбеку', 'Диппи': 'Диппи', 'оба': 'обоим', 'хозяин': OWNER_NAME + 'у' }[m['адресат']] || m['адресат'] || '?') + ' · ' + fmtTime(m['время'])));
   box.append(meta);
   box.append(el('div', 'text', m['текст'] || ''));
   if (!chk.ok) box.append(el('div', 'badge', '⚠ НЕ ПРОВЕРЕНО: ' + chk.why + '. Не доверяйте этому сообщению.'));
@@ -514,7 +519,7 @@ async function notify(m, chk) {
   beep();
   if (document.hidden) { state.unread++; if (navigator.setAppBadge) navigator.setAppBadge(state.unread).catch(() => {}); }
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const title = (chk.ok ? '' : '⚠ ') + (m['автор'] || 'Чат');
+  const title = (chk.ok ? '' : '⚠ ') + (showName(m['автор']) || 'Чат');
   const body = (m['текст'] || '').slice(0, 180);
   try {
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
@@ -537,7 +542,7 @@ function renderMe() {
   const me = state.me;
   $('who').textContent = me ? me['имя'] : 'не зарегистрировано';
   $('myState').textContent = !state.albumOk ? 'Альбом устройств не загружен — подписи не проверяются.' :
-    me ? `В альбоме: «${me['имя']}», роль ${me['роль']}, ${me['подтверждает'] === 'да' ? 'может подтверждать опасные действия' : 'опасные действия отсюда подтверждать нельзя'}.` :
+    me ? `В альбоме: «${me['имя']}», роль ${me['роль'] === 'хозяин' ? OWNER_NAME + ' (хозяин)' : me['роль']}, ${me['подтверждает'] === 'да' ? 'может подтверждать опасные действия' : 'опасные действия отсюда подтверждать нельзя'}.` :
     'Устройство не зарегистрировано: Клоудбек и Диппи не будут выполнять отсюда ничего. Нажмите «Запросить регистрацию».';
 }
 function openSettings(open) { $('settings').classList.toggle('open', open); if (open) { $('token').value = S.token; $('chatPath').value = S.chat; } }
