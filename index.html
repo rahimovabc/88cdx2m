@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#1f3b57">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow, noarchive">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-2CV+eDgiOzsioShyvQy0quxRfEzVZ4b7gOVgeQqG+BQ=' 'sha256-kg0btVCr244jvnfJlQe14Ch4gqqkzhICVvAIofMxdFg='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src https://cloud-api.yandex.net https://*.disk.yandex.net https://*.disk.yandex.ru https://*.yandex.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-98EQkO+xDQ6gZw+wJ0xJgAApl+CD2XT1Y/+uAKKerGo=' 'sha256-2banwz15275eZVmqGkapME9QcOt7n3OAJrTmKghSNuI='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src https://cloud-api.yandex.net https://*.disk.yandex.net https://*.disk.yandex.ru https://*.yandex.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -114,7 +114,10 @@ textarea { flex:1; font:inherit; min-height:42px; max-height:160px; resize:none;
   <section>
     <h3>Уведомления</h3>
     <button id="btnNotif">Включить уведомления и звук</button>
+    <button id="btnPush" class="primary">Включить push (при закрытой странице)</button>
+    <button id="btnPushOff">Отключить push</button>
     <div id="notifState" class="hint"></div>
+    <div class="hint">Push работает на iPhone, если чат добавлен «На экран Домой» и открыт с иконки. В push нет текста: только «Новое сообщение».</div>
   </section>
   <section>
     <h3>Снять СТОП</h3>
@@ -223,7 +226,14 @@ const MsgCore = (() => {
     return enc.encode(s);
   }
 
-  return { diskRelOk, regCanonBytes, FIELDS, INBOX, b64u, unb64u, hex, sha256hex, canonString, canonBytes, deviceCode, verify, sign,
+  // подписка на push (подписана ключом устройства): endpoint — секрет, лежит только на частном Диске
+  function pushCanonBytes(r) {
+    let s = 'PUSH1\n';
+    for (const f of ['код','endpoint','p256dh','auth','время']) s += f + ':' + lp(field(r, f)) + '\n';
+    return enc.encode(s);
+  }
+
+  return { diskRelOk, regCanonBytes, pushCanonBytes, FIELDS, INBOX, b64u, unb64u, hex, sha256hex, canonString, canonBytes, deviceCode, verify, sign,
            newKeyPair, exportPub, newId, recipients, checkMessage, field };
 })();
 if (typeof module !== 'undefined') module.exports = MsgCore;
@@ -236,7 +246,8 @@ const PINNED_KLOUD = 'BB81K6M_WvLLtfYt06esvONH4Xs_cUFcXChlzc77sx4doMdkr8aR913LQ6
 // адрес папки чата в коде не хранится: его вписывают в Настройках (или открывают ссылку …#папка=…)
 const API = 'https://cloud-api.yandex.net/v1/disk/';
 const POLL_MS = 4000, POLL_HIDDEN_MS = 10000, PAGE = 40;
-const VERSION = '2026-12-21 22:13';
+const VERSION = '2026-12-25 16:09';
+const VAPID_PUB = 'BOGRD2cLMxTsC4eeRaLNDldR7GKu0alLJctTnfSWSB0JOBJ-jGpzsdq1PaPn9EQ4JHMPmfjGxIteN0NHnlfpiZ0';          // открытый ключ Web Push (не секрет); закрытый — только на ПК
 
 const $ = (id) => document.getElementById(id);
 const S = {
@@ -490,7 +501,20 @@ async function onSend() {
   } catch (e) { alert('Не отправлено: ' + e.message); }
   finally { $('btnSend').disabled = false; }
 }
-function renderPending() { const p = $('pending'); p.textContent = ''; pendingFiles.forEach(f => p.append(el('span', null, '🖼 ' + f.name))); }
+// картинки из буфера обмена (на iPhone: подсказка «Фото — Вставить» над клавиатурой) и перетаскиванием
+function addFiles(list) {
+  const imgs = [...list].filter(f => f && /^image\//.test(f.type));
+  if (!imgs.length) return false;
+  pendingFiles = pendingFiles.concat(imgs).slice(0, 6); renderPending();
+  return true;
+}
+function onPaste(e) {
+  const cd = e.clipboardData; if (!cd) return;
+  let files = [...(cd.files || [])];
+  if (!files.length && cd.items) files = [...cd.items].filter(i => i.kind === 'file').map(i => i.getAsFile());
+  if (addFiles(files)) e.preventDefault();   // картинку забрали во вложения; обычный текст вставляется как всегда
+}
+function renderPending() { const p = $('pending'); p.textContent = ''; pendingFiles.forEach((f, i) => { const s = el('span', null, '🖼 ' + (f.name || 'картинка') + ' ✕'); s.title = 'Убрать'; s.onclick = () => { pendingFiles.splice(i, 1); renderPending(); }; p.append(s); }); }
 function autoGrow() { const t = $('text'); t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; }
 
 // ===== регистрация =====
@@ -518,6 +542,7 @@ function beep() {
 async function notify(m, chk) {
   beep();
   if (document.hidden) { state.unread++; if (navigator.setAppBadge) navigator.setAppBadge(state.unread).catch(() => {}); }
+  if (state.pushOn) return;   // системное уведомление покажет push (sw.js); так второго, дублирующего не будет
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const title = (chk.ok ? '' : '⚠ ') + (showName(m['автор']) || 'Чат');
   const body = (m['текст'] || '').slice(0, 180);
@@ -533,6 +558,56 @@ async function enableNotif() {
   const p = await Notification.requestPermission();
   $('notifState').textContent = p === 'granted' ? 'Уведомления включены.' : 'Уведомления не разрешены (' + p + ').';
 }
+
+// ===== push =====
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushName = () => 'подписки/' + state.code + '.json';
+async function uploadPushSub(sub) {
+  const j = sub.toJSON();
+  const r = { 'вид': 'push', 'код': state.code, 'endpoint': j.endpoint, 'p256dh': j.keys.p256dh, 'auth': j.keys.auth, 'время': new Date().toISOString(), 'подпись': '' };
+  r['подпись'] = await MsgCore.sign(state.keys.privateKey, MsgCore.pushCanonBytes(r));
+  await diskMkdir('подписки');
+  try { await api('DELETE', 'resources', { path: dpath(pushName()), permanently: 'true' }); } catch (_) {}
+  await diskPut(pushName(), JSON.stringify(r, null, 1), 'application/json');
+  localStorage.setItem('msg.pushEp', await MsgCore.sha256hex(new TextEncoder().encode(j.endpoint)));
+}
+async function enablePush() {
+  beep();
+  const st = $('notifState');
+  if (!pushOk()) { st.textContent = 'Push здесь недоступен. На iPhone: «Поделиться» → «На экран Домой», затем открыть чат с иконки (нужен iOS 16.4 или новее).'; return; }
+  if (!S.token || !S.chat) { st.textContent = 'Сначала вставьте ключ Диска и папку чата.'; return; }
+  if (!state.me || state.me['роль'] !== 'хозяин') { st.textContent = 'Устройство не зарегистрировано как ваше — push не включаю (сначала регистрация).'; return; }
+  const p = await Notification.requestPermission();
+  if (p !== 'granted') { st.textContent = 'Уведомления не разрешены (' + p + '). Разрешите в Настройках iPhone → Уведомления → Чат.'; return; }
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: MsgCore.unb64u(VAPID_PUB) });
+  await uploadPushSub(sub);
+  state.pushOn = true; localStorage.setItem('msg.push', '1');
+  st.textContent = 'Push включён. Подписка подписана ключом этого устройства и лежит на вашем Диске. Закройте страницу — уведомления должны приходить.';
+}
+async function disablePush() {
+  const st = $('notifState');
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+  } catch (_) {}
+  try { await api('DELETE', 'resources', { path: dpath(pushName()), permanently: 'true' }); } catch (_) {}
+  state.pushOn = false; localStorage.removeItem('msg.push'); localStorage.removeItem('msg.pushEp');
+  st.textContent = 'Push отключён: подписка удалена и с телефона, и с Диска.';
+}
+async function syncPush() {   // подписка могла смениться (iOS) — тихо обновить файл на Диске
+  if (!pushOk() || localStorage.getItem('msg.push') !== '1' || Notification.permission !== 'granted' || !S.token || !S.chat) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) { state.pushOn = false; return; }
+    state.pushOn = true;
+    if (localStorage.getItem('msg.pushEp') !== await MsgCore.sha256hex(new TextEncoder().encode(sub.endpoint))) await uploadPushSub(sub);
+  } catch (_) {}
+}
+async function clearShown() { try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) (await reg.getNotifications()).forEach(n => n.close()); } catch (_) {} }
 
 // ===== интерфейс =====
 function setNet(c) { $('net').className = c; }
@@ -558,21 +633,27 @@ async function main() {
   $('btnForget').onclick = () => { if (confirm('Удалить ключ Диска из этого браузера?')) { S.token = ''; $('token').value = ''; } };
   $('btnReg').onclick = () => requestRegistration().catch(e => alert('Не получилось: ' + e.message));
   $('btnNotif').onclick = enableNotif;
+  $('btnPush').onclick = () => enablePush().catch(e => { $('notifState').textContent = 'Push не включился: ' + e.message; });
+  $('btnPushOff').onclick = () => disablePush().catch(e => { $('notifState').textContent = 'Не получилось: ' + e.message; });
   $('btnStart').onclick = () => { if (confirm('Отправить СТАРТ Клоудбеку и Диппи?')) send({ to: 'оба', text: 'СТАРТ' }).catch(e => alert(e.message)); };
   $('btnStop').onclick = () => { if (confirm('Отправить СТОП Клоудбеку и Диппи?')) send({ to: 'оба', text: 'СТОП' }).catch(e => alert(e.message)); };
   $('btnSend').onclick = onSend;
   $('text').addEventListener('input', autoGrow);
+  $('text').addEventListener('paste', onPaste);
+  document.addEventListener('dragover', e => e.preventDefault());
+  document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer) addFiles(e.dataTransfer.files); });
   $('text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onSend(); } });
   $('btnClip').onclick = () => $('file').click();
-  $('file').onchange = () => { pendingFiles = pendingFiles.concat([...$('file').files]).slice(0, 6); $('file').value = ''; renderPending(); };
+  $('file').onchange = () => { addFiles($('file').files); $('file').value = ''; };
   $('more').onclick = () => loadOlder().catch(e => setStatus(e.message));
   $('viewer').onclick = () => $('viewer').classList.remove('open');
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { state.unread = 0; if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); poll(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { clearShown(); state.unread = 0; if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); poll(); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   const hm = location.hash.match(/^#папка=(.+)$/) || location.hash.match(/^#%D0%BF%D0%B0%D0%BF%D0%BA%D0%B0=(.+)$/i);
   if (hm) { try { S.chat = decodeURIComponent(hm[1]); } catch (_) {} history.replaceState(null, '', location.pathname); }
   if (!S.token || !S.chat) { openSettings(true); setStatus('Вставьте ключ Яндекс Диска и папку чата в Настройках.'); return loop(); }
   await loadAlbum();
+  syncPush();
   loop();
 }
 let lastAlbum = Date.now();
