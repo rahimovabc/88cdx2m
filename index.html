@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#1f3b57">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow, noarchive">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-98EQkO+xDQ6gZw+wJ0xJgAApl+CD2XT1Y/+uAKKerGo=' 'sha256-2banwz15275eZVmqGkapME9QcOt7n3OAJrTmKghSNuI='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src https://cloud-api.yandex.net https://*.disk.yandex.net https://*.disk.yandex.ru https://*.yandex.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-98EQkO+xDQ6gZw+wJ0xJgAApl+CD2XT1Y/+uAKKerGo=' 'sha256-5404E5iE14oujj/qhnE4YKk36uSWfBA5666/33T0mBU='; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src https://cloud-api.yandex.net https://*.disk.yandex.net https://*.disk.yandex.ru https://*.yandex.net; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -246,7 +246,7 @@ const PINNED_KLOUD = 'BB81K6M_WvLLtfYt06esvONH4Xs_cUFcXChlzc77sx4doMdkr8aR913LQ6
 // адрес папки чата в коде не хранится: его вписывают в Настройках (или открывают ссылку …#папка=…)
 const API = 'https://cloud-api.yandex.net/v1/disk/';
 const POLL_MS = 4000, POLL_HIDDEN_MS = 10000, PAGE = 40;
-const VERSION = '2026-12-25 16:09';
+const VERSION = '2026-12-25 16:57';
 const VAPID_PUB = 'BOGRD2cLMxTsC4eeRaLNDldR7GKu0alLJctTnfSWSB0JOBJ-jGpzsdq1PaPn9EQ4JHMPmfjGxIteN0NHnlfpiZ0';          // открытый ключ Web Push (не секрет); закрытый — только на ПК
 
 const $ = (id) => document.getElementById(id);
@@ -295,13 +295,13 @@ async function diskGet(rel) {
   if (!r.ok) throw new Error('скачивание ' + r.status);
   return r.arrayBuffer();
 }
-async function diskPut(rel, data, type) {
+async function diskPut(rel, data, type, overwrite = false) {   // сообщения — только новые файлы; перезапись нужна лишь подписке push
   let j;
-  try { j = await api('GET', 'resources/upload', { path: dpath(rel), overwrite: 'false' }); }
+  try { j = await api('GET', 'resources/upload', { path: dpath(rel), overwrite: String(overwrite) }); }
   catch (e) {   // нет папки — создать и повторить
     if (e.status !== 409 || !rel.includes('/') || (e.body && e.body.error === 'DiskResourceAlreadyExistsError')) throw e;
     await diskMkdir(rel.slice(0, rel.lastIndexOf('/')));
-    j = await api('GET', 'resources/upload', { path: dpath(rel), overwrite: 'false' });
+    j = await api('GET', 'resources/upload', { path: dpath(rel), overwrite: String(overwrite) });
   }
   const r = await fetch(j.href, { method: 'PUT', body: new Blob([data], { type: type || 'application/octet-stream' }) });
   if (!r.ok && r.status !== 201 && r.status !== 202) throw new Error('загрузка ' + r.status);
@@ -567,8 +567,8 @@ async function uploadPushSub(sub) {
   const r = { 'вид': 'push', 'код': state.code, 'endpoint': j.endpoint, 'p256dh': j.keys.p256dh, 'auth': j.keys.auth, 'время': new Date().toISOString(), 'подпись': '' };
   r['подпись'] = await MsgCore.sign(state.keys.privateKey, MsgCore.pushCanonBytes(r));
   await diskMkdir('подписки');
-  try { await api('DELETE', 'resources', { path: dpath(pushName()), permanently: 'true' }); } catch (_) {}
-  await diskPut(pushName(), JSON.stringify(r, null, 1), 'application/json');
+  // перезаписываем одним действием: «удалить и положить заново» давало 409, пока Диск не закончил удаление
+  await diskPut(pushName(), JSON.stringify(r, null, 1), 'application/json', true);
   localStorage.setItem('msg.pushEp', await MsgCore.sha256hex(new TextEncoder().encode(j.endpoint)));
 }
 async function enablePush() {
@@ -633,7 +633,12 @@ async function main() {
   $('btnForget').onclick = () => { if (confirm('Удалить ключ Диска из этого браузера?')) { S.token = ''; $('token').value = ''; } };
   $('btnReg').onclick = () => requestRegistration().catch(e => alert('Не получилось: ' + e.message));
   $('btnNotif').onclick = enableNotif;
-  $('btnPush').onclick = () => enablePush().catch(e => { $('notifState').textContent = 'Push не включился: ' + e.message; });
+  $('btnPush').onclick = async () => {
+    $('btnPush').disabled = true;   // второе нажатие, пока идёт первое, запускало две загрузки сразу
+    try { await enablePush(); }
+    catch (e) { $('notifState').textContent = /409|423/.test(e.message) ? 'Диск сейчас занят этим файлом. Подождите минуту и нажмите ещё раз.' : 'Push не включился: ' + e.message; }
+    finally { $('btnPush').disabled = false; }
+  };
   $('btnPushOff').onclick = () => disablePush().catch(e => { $('notifState').textContent = 'Не получилось: ' + e.message; });
   $('btnStart').onclick = () => { if (confirm('Отправить СТАРТ Клоудбеку и Диппи?')) send({ to: 'оба', text: 'СТАРТ' }).catch(e => alert(e.message)); };
   $('btnStop').onclick = () => { if (confirm('Отправить СТОП Клоудбеку и Диппи?')) send({ to: 'оба', text: 'СТОП' }).catch(e => alert(e.message)); };
